@@ -1,3 +1,4 @@
+#if 1
 #include "SimulationEngine.h"
 #include "FewestLinks.h"
 #include "PreferredRoute.h"
@@ -216,3 +217,306 @@ int main() {
     std::cout << "Exiting...\n";
     return 0;
 }
+#else
+#include <iostream>
+#include <memory>
+#include <string>
+#include <type_traits>
+#include <vector>
+
+#include "CommunicationLink.h"
+#include "EventLogger.h"
+#include "FewestLinks.h"
+#include "Message.h"
+#include "Network.h"
+#include "NetworkNode.h"
+#include "PreferredRoute.h"
+#include "RoutingPolicy.h"
+#include "SimulationEngine.h"
+
+using namespace std;
+
+namespace {
+
+vector<char> makeRoute(const string& stations) {
+    return vector<char>(stations.begin(), stations.end());
+}
+
+bool hasOriginalNetwork(const Network& network) {
+    if (network.getNodes().size() != 6 || network.getLinks().size() != 7) {
+        return false;
+    }
+
+    for (char station : string("ABCDEF")) {
+        if (!network.isNodeActive(station)) {
+            return false;
+        }
+    }
+
+    for (const string link : {"AB", "AE", "BC", "BE", "CD", "EF", "FD"}) {
+        if (!network.isLinkActive(link[0], link[1]) ||
+            !network.isLinkActive(link[1], link[0])) {
+            return false;
+        }
+    }
+
+    return network.getRoutes('A') == vector<vector<char>>{makeRoute("AEFD"), makeRoute("ABCD"), makeRoute("ABEFD")}
+        && network.getRoutes('B') == vector<vector<char>>{makeRoute("BEFD"), makeRoute("BCD"), makeRoute("BAEFD")}
+        && network.getRoutes('C') == vector<vector<char>>{makeRoute("CD"), makeRoute("CBEFD")}
+        && network.getRoutes('E') == vector<vector<char>>{makeRoute("EFD"), makeRoute("EBCD")}
+        && network.getRoutes('F') == vector<vector<char>>{makeRoute("FD"), makeRoute("FEBCD")}
+        && network.getRoutes('D').empty() && network.getRoutes('Z').empty();
+}
+
+}  // namespace
+
+int main() {
+    // U01: NetworkNode
+    NetworkNode node('A');
+    cout << "U01a - Is station A initially active?";
+    bool stationStartsActive = node.getstationID() == 'A' && node.isActive();
+    cout << "-->" << stationStartsActive << endl;
+
+    cout << "U01b - Can station A be disabled and restored?";
+    node.setActive(false);
+    bool stationDisabled = !node.isActive();
+    node.setActive(true);
+    bool stationToggles = stationDisabled && node.isActive();
+    cout << "-->" << stationToggles << endl;
+
+    // U02: CommunicationLink
+    CommunicationLink link('A', 'B');
+    cout << "U02a - Does A-B connect both ways and reject A-C?";
+    bool correctEndpoints = link.getEndpointA() == 'A' && link.getEndpointB() == 'B'
+        && link.connects('A', 'B') && link.connects('B', 'A') && !link.connects('A', 'C');
+    cout << "-->" << correctEndpoints << endl;
+
+    cout << "U02b - Does the link start active, disable and restore?";
+    bool linkStartsActive = link.isActive();
+    link.setActive(false);
+    bool linkDisabled = !link.isActive();
+    link.setActive(true);
+    bool linkToggles = linkStartsActive && linkDisabled && link.isActive();
+    cout << "-->" << linkToggles << endl;
+
+    // U03: Network
+    Network network;
+    cout << "U03a - Are the six stations, seven links and 12 routes correct?";
+    bool originalTopology = hasOriginalNetwork(network);
+    cout << "-->" << originalTopology << endl;
+
+    cout << "U03b - Does initialise restore the network without duplicates?";
+    network.setNodeActive('E', false);
+    network.setLinkActive('C', 'D', false);
+    network.initialise();
+    bool networkRestored = hasOriginalNetwork(network);
+    cout << "-->" << networkRestored << endl;
+
+    cout << "U03c - Are duplicate A and unknown Z rejected?";
+    bool duplicateStation = network.addNode('A');
+    bool unknownStation = network.addNode('Z');
+    bool stationsRejected = !duplicateStation && !unknownStation && hasOriginalNetwork(network);
+    cout << "-->" << stationsRejected << endl;
+
+    cout << "U03d - Are invalid links and routes rejected?";
+    bool selfLink = network.addLink('A', 'A');
+    bool unknownLink = network.addLink('A', 'Z');
+    bool duplicateLink = network.addLink('B', 'A');
+    bool linksAndRoutesChecked = !selfLink && !unknownLink && !duplicateLink
+        && !network.isRouteValid(makeRoute("ABFD")) && !network.isRouteValid(makeRoute("AB"))
+        && !network.isRouteValid(makeRoute("AZD")) && network.isRouteValid(makeRoute("ABCD"))
+        && hasOriginalNetwork(network);
+    cout << "-->" << linksAndRoutesChecked << endl;
+
+    // U04: Message
+    Message message(1, 'A', Priority::Emergency);
+    cout << "U04a - Are the initial message fields correct?";
+    bool correctMessage = message.getId() == 1 && message.getSource() == 'A'
+        && message.getDestination() == 'D' && message.getPriority() == Priority::Emergency
+        && message.getCurrentStation() == 'A' && message.getStatus() == MessageStatus::Queued;
+    cout << "-->" << correctMessage << endl;
+
+    cout << "U04b - Is A-B-C-D stored with the message still at A?";
+    message.setRoute(makeRoute("ABCD"));
+    bool routeStored = message.getRoute() == makeRoute("ABCD") && message.getCurrentStation() == 'A';
+    cout << "-->" << routeStored << endl;
+
+    cout << "U04c - Does the message visit B and C before delivery at D?";
+    message.setStatus(MessageStatus::InTransit);
+    message.advanceOneHop();
+    bool firstHop = message.getCurrentStation() == 'B' && message.getStatus() == MessageStatus::InTransit;
+    message.advanceOneHop();
+    bool secondHop = message.getCurrentStation() == 'C' && message.getStatus() == MessageStatus::InTransit;
+    message.advanceOneHop();
+    bool messageDelivered = firstHop && secondHop && message.getCurrentStation() == 'D'
+        && message.getStatus() == MessageStatus::Delivered;
+    cout << "-->" << messageDelivered << endl;
+
+    // U05: RoutingPolicy
+    cout << "U05a - Is RoutingPolicy abstract?";
+    bool policyIsAbstract = is_abstract<RoutingPolicy>::value;
+    cout << "-->" << policyIsAbstract << endl;
+
+    PreferredRoute preferred;
+    FewestLinks fewest;
+    const RoutingPolicy* preferredPolicy = &preferred;
+    const RoutingPolicy* fewestPolicy = &fewest;
+    Network routingNetwork;
+    cout << "U05b - Do base pointers give the correct names and routes?";
+    bool correctDispatch = preferredPolicy->getName() == "PreferredRoute"
+        && fewestPolicy->getName() == "FewestLinks"
+        && preferredPolicy->chooseRoute(routingNetwork, 'A') == makeRoute("AEFD")
+        && fewestPolicy->chooseRoute(routingNetwork, 'A') == makeRoute("ABCD");
+    cout << "-->" << correctDispatch << endl;
+
+    // U06: PreferredRoute
+    Network preferredNetwork;
+    cout << "U06a - Does PreferredRoute choose A-E-F-D first?";
+    bool firstPreferredRoute = preferred.chooseRoute(preferredNetwork, 'A') == makeRoute("AEFD");
+    cout << "-->" << firstPreferredRoute << endl;
+
+    cout << "U06b - Does PreferredRoute choose A-B-C-D after E fails?";
+    preferredNetwork.setNodeActive('E', false);
+    bool preferredFallback = preferred.chooseRoute(preferredNetwork, 'A') == makeRoute("ABCD");
+    cout << "-->" << preferredFallback << endl;
+
+    cout << "U06c - Does PreferredRoute return no route when blocked?";
+    preferredNetwork.setNodeActive('E', true);
+    preferredNetwork.setLinkActive('C', 'D', false);
+    preferredNetwork.setLinkActive('F', 'D', false);
+    bool noPreferredRoute = preferred.chooseRoute(preferredNetwork, 'A').empty();
+    cout << "-->" << noPreferredRoute << endl;
+
+    // U07: FewestLinks
+    Network fewestNetwork;
+    cout << "U07a - Does A-B-C-D win the FewestLinks tie?";
+    bool winsAlphabeticalTie = fewest.chooseRoute(fewestNetwork, 'A') == makeRoute("ABCD");
+    cout << "-->" << winsAlphabeticalTie << endl;
+
+    cout << "U07b - Is B-C-D the shortest route from B?";
+    bool shortestFromB = fewest.chooseRoute(fewestNetwork, 'B') == makeRoute("BCD");
+    cout << "-->" << shortestFromB << endl;
+
+    cout << "U07c - Does FewestLinks choose A-E-F-D after C fails?";
+    fewestNetwork.setNodeActive('C', false);
+    bool fewestFallback = fewest.chooseRoute(fewestNetwork, 'A') == makeRoute("AEFD");
+    cout << "-->" << fewestFallback << endl;
+
+    cout << "U07d - Does FewestLinks return no route when blocked?";
+    fewestNetwork.setNodeActive('C', true);
+    fewestNetwork.setLinkActive('C', 'D', false);
+    fewestNetwork.setLinkActive('F', 'D', false);
+    bool noFewestRoute = fewest.chooseRoute(fewestNetwork, 'A').empty();
+    cout << "-->" << noFewestRoute << endl;
+
+    // U08: SimulationEngine
+    cout << "U08a - Are messages started and delivered in order 2, 4, 1, 3?";
+    SimulationEngine priorityTest;
+    priorityTest.addMessage('A', Priority::Normal);
+    priorityTest.addMessage('E', Priority::Emergency);
+    priorityTest.addMessage('B', Priority::Normal);
+    priorityTest.addMessage('F', Priority::Emergency);
+    priorityTest.run();
+
+    vector<int> startOrder;
+    vector<int> deliveryOrder;
+    for (const Event& event : priorityTest.getLogger().getEvents()) {
+        if (event.type == "RouteSelected(FewestLinks)") {
+            startOrder.push_back(event.messageId);
+        }
+        if (event.type == "MessageDelivered") {
+            deliveryOrder.push_back(event.messageId);
+        }
+    }
+    bool correctPriorityOrder = startOrder == vector<int>{2, 4, 1, 3} && deliveryOrder == startOrder
+        && priorityTest.getMessages().size() == 4 && !priorityTest.hasPendingWork();
+    cout << "-->" << correctPriorityOrder << endl;
+
+    cout << "U08b - Does the Normal message move one hop per step uninterrupted?";
+    SimulationEngine movementTest;
+    movementTest.addMessage('A', Priority::Normal);
+    movementTest.step();
+    const vector<Message>& movingMessages = movementTest.getMessages();
+    bool normalAtB = movingMessages.size() == 1 && movingMessages[0].getCurrentStation() == 'B'
+        && movingMessages[0].getStatus() == MessageStatus::InTransit && movementTest.getStepCount() == 1;
+    movementTest.addMessage('E', Priority::Emergency);
+    movementTest.step();
+    bool normalAtC = movingMessages.size() == 2 && movingMessages[0].getCurrentStation() == 'C'
+        && movingMessages[0].getStatus() == MessageStatus::InTransit
+        && movingMessages[1].getStatus() == MessageStatus::Queued && movementTest.getStepCount() == 2;
+    movementTest.step();
+    bool movesWithoutInterruption = normalAtB && normalAtC && movingMessages.size() == 2
+        && movingMessages[0].getCurrentStation() == 'D'
+        && movingMessages[0].getStatus() == MessageStatus::Delivered
+        && movingMessages[1].getStatus() == MessageStatus::Queued && movementTest.getStepCount() == 3;
+    cout << "-->" << movesWithoutInterruption << endl;
+
+    cout << "U08c - Does the message reroute from B via E and reach D?";
+    SimulationEngine rerouteTest;
+    rerouteTest.addMessage('A', Priority::Normal);
+    rerouteTest.step();
+    const vector<Message>& reroutedMessages = rerouteTest.getMessages();
+    bool startedAtB = reroutedMessages.size() == 1 && reroutedMessages[0].getCurrentStation() == 'B';
+    rerouteTest.setNodeActive('C', false);
+    rerouteTest.step();
+    bool reroutedAtB = reroutedMessages.size() == 1 && reroutedMessages[0].getCurrentStation() == 'E'
+        && reroutedMessages[0].getRoute() == makeRoute("BEFD");
+    bool rerouteLogged = false;
+    for (const Event& event : rerouteTest.getLogger().getEvents()) {
+        if (event.type == "MessageRerouted" && event.step == 2 && event.messageId == 1
+            && event.stationIds == makeRoute("BEFD")) {
+            rerouteLogged = true;
+        }
+    }
+    rerouteTest.run();
+    bool rerouteWorked = startedAtB && reroutedAtB && rerouteLogged && reroutedMessages.size() == 1
+        && reroutedMessages[0].getCurrentStation() == 'D'
+        && reroutedMessages[0].getStatus() == MessageStatus::Delivered;
+    cout << "-->" << rerouteWorked << endl;
+
+    cout << "U08d - Is the message Undeliverable when D is blocked?";
+    SimulationEngine blockedTest;
+    blockedTest.setPolicy(make_unique<PreferredRoute>());
+    blockedTest.setNodeActive('B', false);
+    blockedTest.setLinkActive('C', 'D', false);
+    blockedTest.setLinkActive('F', 'D', false);
+    blockedTest.addMessage('A', Priority::Normal);
+    blockedTest.run();
+
+    const vector<Message>& blockedMessages = blockedTest.getMessages();
+    bool messageUndeliverable = blockedMessages.size() == 1 && blockedMessages[0].getCurrentStation() == 'A'
+        && blockedMessages[0].getStatus() == MessageStatus::Undeliverable && !blockedTest.hasPendingWork();
+    cout << "-->" << messageUndeliverable << endl;
+
+    cout << "U08e - Does reset restore the network, policy, log and IDs?";
+    blockedTest.reset();
+    bool resetState = hasOriginalNetwork(blockedTest.getNetwork()) && blockedTest.getMessages().empty()
+        && blockedTest.getLogger().getEvents().empty() && blockedTest.getStepCount() == 0
+        && blockedTest.getPolicy().getName() == "FewestLinks" && !blockedTest.hasPendingWork();
+    int firstIdAfterReset = blockedTest.addMessage('A', Priority::Normal);
+    bool resetWorked = resetState && firstIdAfterReset == 1;
+    cout << "-->" << resetWorked << endl;
+
+    // U09: EventLogger and Event
+    EventLogger testLog;
+    testLog.addEvent("MessageSubmitted(Normal)", 0, 1, {'A'});
+    testLog.addEvent("MessageMoved", 1, 1, {'A', 'B'});
+    const vector<Event>& logEvents = testLog.getEvents();
+
+    cout << "U09a - Does the first log entry contain the submission fields?";
+    bool submissionLogged = logEvents.size() == 2 && logEvents[0].type == "MessageSubmitted(Normal)"
+        && logEvents[0].step == 0 && logEvents[0].messageId == 1 && logEvents[0].stationIds == makeRoute("A");
+    cout << "-->" << submissionLogged << endl;
+
+    cout << "U09b - Does the movement entry follow with the correct fields?";
+    bool movementLogged = logEvents.size() == 2 && logEvents[1].type == "MessageMoved"
+        && logEvents[1].step == 1 && logEvents[1].messageId == 1 && logEvents[1].stationIds == makeRoute("AB");
+    cout << "-->" << movementLogged << endl;
+
+    cout << "U09c - Is the log empty after clear?";
+    testLog.clear();
+    bool logCleared = testLog.getEvents().empty();
+    cout << "-->" << logCleared << endl;
+}
+
+#endif
