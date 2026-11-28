@@ -5,18 +5,21 @@ Network::Network() {
 }
 
 void Network::initialise() {
+    nodes.clear();
+    links.clear();
+
     for (char id = 'A'; id <= 'F'; ++id) {
-        nodes.push_back(NetworkNode(id));
+        addNode(id);
     }
 
     // Exactly seven bidirectional links.
-    links.push_back(CommunicationLink('A', 'B'));
-    links.push_back(CommunicationLink('A', 'E'));
-    links.push_back(CommunicationLink('B', 'C'));
-    links.push_back(CommunicationLink('B', 'E'));
-    links.push_back(CommunicationLink('C', 'D'));
-    links.push_back(CommunicationLink('E', 'F'));
-    links.push_back(CommunicationLink('F', 'D'));
+    addLink('A', 'B');
+    addLink('A', 'E');
+    addLink('B', 'C');
+    addLink('B', 'E');
+    addLink('C', 'D');
+    addLink('E', 'F');
+    addLink('F', 'D');
 
     // 12 predefined routes to D (SRS F2), in SRS order; the first listed
     // route for each start station is the PreferredRoute choice.
@@ -42,6 +45,22 @@ void Network::initialise() {
         {'F', 'D'},
         {'F', 'E', 'B', 'C', 'D'}
     };
+}
+
+bool Network::addNode(char id) {
+    if (id < 'A' || id > 'F' || hasNode(id)) {
+        return false;
+    }
+    nodes.push_back(NetworkNode(id));
+    return true;
+}
+
+bool Network::addLink(char a, char b) {
+    if (a == b || !hasNode(a) || !hasNode(b) || hasLink(a, b) || links.size() >= 7) {
+        return false;
+    }
+    links.push_back(CommunicationLink(a, b));
+    return true;
 }
 
 void Network::setNodeActive(char id, bool active) {
@@ -81,10 +100,17 @@ bool Network::isLinkActive(char a, char b) const {
 }
 
 std::vector<std::vector<char>> Network::getRoutes(char from) const {
-    return routes.at(from);
+    auto found = routes.find(from);
+    if (found == routes.end()) {
+        return {};
+    }
+    return found->second;
 }
 
 bool Network::isRouteValid(const std::vector<char>& route) const {
+    if (route.size() < 2 || route.front() == 'D' || route.back() != 'D') {
+        return false;
+    }
     for (std::size_t i = 0; i < route.size(); ++i) {
         if (!isNodeActive(route[i])) {
             return false;
