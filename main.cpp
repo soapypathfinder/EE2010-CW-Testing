@@ -2,6 +2,7 @@
 #include "FewestLinks.h"
 #include "PreferredRoute.h"
 
+#include <cctype>
 #include <iostream>
 #include <memory>
 #include <sstream>
@@ -47,9 +48,23 @@ std::string routeText(const std::vector<char>& route) {
     return s;
 }
 
-void readLine(const std::string& prompt, std::string& out) {
+bool readLine(const std::string& prompt, std::string& out) {
     std::cout << prompt;
-    std::getline(std::cin, out);
+    return static_cast<bool>(std::getline(std::cin, out));
+}
+
+char uppercase(char value) {
+    return static_cast<char>(std::toupper(static_cast<unsigned char>(value)));
+}
+
+bool readStation(const std::string& line, char& station) {
+    std::istringstream input(line);
+    char extra;
+    if (!(input >> station) || input >> extra) {
+        return false;
+    }
+    station = uppercase(station);
+    return true;
 }
 
 void showNetwork(const SimulationEngine& sim) {
@@ -104,33 +119,47 @@ void showLog(const SimulationEngine& sim) {
 
 void sendMessage(SimulationEngine& sim) {
     std::string line;
-    readLine("Source station (A,B,C,E,F): ", line);
-    char src = line[0];
+    if (!readLine("Source station (A,B,C,E,F): ", line)) return;
+    char src;
+    if (!readStation(line, src)) {
+        std::cout << "Invalid station.\n";
+        return;
+    }
     if (!sim.getNetwork().hasNode(src)) { std::cout << "Unknown station '" << src << "'.\n"; return; }
     if (src == 'D') { std::cout << "D is the destination; choose another source.\n"; return; }
     if (!sim.getNetwork().isNodeActive(src)) { std::cout << "Station " << src << " is failed.\n"; return; }
-    readLine("Priority (N = Normal, E = Emergency): ", line);
-    Priority p = (line == "E") ? Priority::Emergency : Priority::Normal;
-    int id = sim.addMessage(src, p);
+    if (!readLine("Priority (N = Normal, E = Emergency): ", line)) return;
+    char priority;
+    if (!readStation(line, priority) || (priority != 'E' && priority != 'N')) {
+        std::cout << "Invalid priority.\n";
+        return;
+    }
+    int id = sim.addMessage(src, priority == 'E' ? Priority::Emergency : Priority::Normal);
     std::cout << "Message #" << id << " queued.\n";
 }
 
 void changePolicy(SimulationEngine& sim) {
     std::string line;
-    readLine("Policy (1 = FewestLinks, 2 = PreferredRoute): ", line);
+    if (!readLine("Policy (1 = FewestLinks, 2 = PreferredRoute): ", line)) return;
     if (line == "1") {
         sim.setPolicy(std::make_unique<FewestLinks>());
         std::cout << "Policy set to FewestLinks.\n";
-    } else {
+    } else if (line == "2") {
         sim.setPolicy(std::make_unique<PreferredRoute>());
         std::cout << "Policy set to PreferredRoute.\n";
+    } else {
+        std::cout << "Invalid policy choice.\n";
     }
 }
 
 void changeStation(SimulationEngine& sim, bool active) {
     std::string line;
-    readLine("Station: ", line);
-    char id = line[0];
+    if (!readLine("Station: ", line)) return;
+    char id;
+    if (!readStation(line, id)) {
+        std::cout << "Invalid station.\n";
+        return;
+    }
     if (!sim.getNetwork().hasNode(id)) { std::cout << "Unknown station '" << id << "'.\n"; return; }
     sim.setNodeActive(id, active);
     std::cout << "Station " << id << (active ? " restored.\n" : " failed.\n");
@@ -138,10 +167,15 @@ void changeStation(SimulationEngine& sim, bool active) {
 
 void changeLink(SimulationEngine& sim, bool active) {
     std::string line;
-    char a = 0, b = 0;
-    readLine("Connection (e.g. A B): ", line);
-    std::istringstream iss(line);
-    iss >> a >> b;
+    if (!readLine("Connection (e.g. A-B or A B): ", line)) return;
+    std::istringstream input(line);
+    char a, b, extra;
+    if (!(input >> a >> b) || ((b == '-' || b == ',') && !(input >> b)) || input >> extra) {
+        std::cout << "Invalid connection format.\n";
+        return;
+    }
+    a = uppercase(a);
+    b = uppercase(b);
     if (!sim.getNetwork().hasLink(a, b)) {
         std::cout << "No such connection.\n";
         return;
@@ -157,7 +191,7 @@ int main() {
     std::string line;
     while (true) {
         menu();
-        readLine("Choice: ", line);
+        if (!readLine("Choice: ", line)) break;
         if (line == "1") showNetwork(sim);
         else if (line == "2") sendMessage(sim);
         else if (line == "3") changePolicy(sim);
