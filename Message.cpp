@@ -21,7 +21,9 @@ MessageStatus Message::getStatus() const { return status; }
 void Message::setRoute(const std::vector<char>& newRoute) {
     route = newRoute;
     routeIndex = 0;
-    currentStation = route.front();
+    if (!route.empty()) {
+        currentStation = route.front();
+    }
 }
 
 void Message::setStatus(MessageStatus newStatus) {
@@ -29,6 +31,9 @@ void Message::setStatus(MessageStatus newStatus) {
 }
 
 void Message::advanceOneHop() {
+    if (routeIndex + 1 >= route.size()) {
+        return;
+    }
     ++routeIndex;
     currentStation = route[routeIndex];
     if (currentStation == destination) {
