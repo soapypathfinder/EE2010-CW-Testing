@@ -15,6 +15,8 @@ private:
 public:
     Network();
     void initialise();
+    bool addNode(char id);
+    bool addLink(char a, char b);
     void setNodeActive(char id, bool active);
     void setLinkActive(char a, char b, bool active);
     bool isNodeActive(char id) const;
