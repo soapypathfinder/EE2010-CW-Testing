@@ -21,7 +21,7 @@ public:
     bool isLinkActive(char a, char b) const;
     std::vector<std::vector<char>> getRoutes(char from) const;
     bool isRouteValid(const std::vector<char>& route) const;
-    // Additive helpers (existence checks and read-only access for display).
+    // Additive helpers (existence checks and read-only access for display)
     bool hasNode(char id) const;
     bool hasLink(char a, char b) const;
     const std::vector<NetworkNode>& getNodes() const;

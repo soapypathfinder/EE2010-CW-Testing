@@ -7,7 +7,7 @@ PreferredRoute::PreferredRoute()
 
 std::vector<char> PreferredRoute::chooseRoute(const Network& network,
                                               char from) const {
-    // First usable stored route, in stored order.
+    // First usable stored route in stored order
     for (const std::vector<char>& candidate : network.getRoutes(from)) {
         if (isRouteUsable(network, candidate)) {
             return candidate;

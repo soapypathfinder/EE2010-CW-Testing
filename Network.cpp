@@ -5,10 +5,6 @@ Network::Network() {
 }
 
 void Network::initialise() {
-    nodes.clear();
-    links.clear();
-    routes.clear();
-
     for (char id = 'A'; id <= 'F'; ++id) {
         nodes.push_back(NetworkNode(id));
     }
@@ -85,23 +81,15 @@ bool Network::isLinkActive(char a, char b) const {
 }
 
 std::vector<std::vector<char>> Network::getRoutes(char from) const {
-    auto it = routes.find(from);
-    if (it == routes.end()) {
-        return std::vector<std::vector<char>>();
-    }
-    return it->second;
+    return routes.at(from);
 }
 
 bool Network::isRouteValid(const std::vector<char>& route) const {
-    if (route.empty()) {
-        return false;
-    }
     for (std::size_t i = 0; i < route.size(); ++i) {
-        if (!hasNode(route[i]) || !isNodeActive(route[i])) {
+        if (!isNodeActive(route[i])) {
             return false;
         }
-        if (i > 0 && (!hasLink(route[i - 1], route[i]) ||
-                      !isLinkActive(route[i - 1], route[i]))) {
+        if (i > 0 && !isLinkActive(route[i - 1], route[i])) {
             return false;
         }
     }

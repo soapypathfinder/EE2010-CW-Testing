@@ -1,4 +1,3 @@
-
 #ifndef SIMULATIONENGINE_H
 #define SIMULATIONENGINE_H
 
@@ -8,20 +7,19 @@
 #include "EventLogger.h"
 #include <cstddef>
 #include <memory>
-#include <optional>
 #include <vector>
 
 class SimulationEngine {
 private:
     Network network;
     std::vector<Message> messages;
-    std::optional<std::size_t> activeMessageIndex;
+    int activeMessageIndex;   // -1 means no message is travelling
     std::unique_ptr<RoutingPolicy> selectedPolicy;
     EventLogger logger;
     int stepCount;
     int nextMessageId;
 
-    std::optional<std::size_t> selectNextMessage();
+    int selectNextMessage();  // returns -1 if no queued message
     bool prepareRouteFromSource(Message& message);
 
 public:

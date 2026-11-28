@@ -2,7 +2,6 @@
 #include "FewestLinks.h"
 #include "PreferredRoute.h"
 
-#include <cctype>
 #include <iostream>
 #include <memory>
 #include <sstream>
@@ -10,17 +9,31 @@
 
 namespace {
 
-const char* statusName(MessageStatus s) {
-    switch (s) {
-        case MessageStatus::Queued:        return "Queued";
-        case MessageStatus::InTransit:     return "InTransit";
-        case MessageStatus::Delivered:     return "Delivered";
-        case MessageStatus::Undeliverable: return "Undeliverable";
-    }
-    return "?";
+void menu() {
+    std::cout << "\n===== RescueMesh =====\n"
+                 " 1. View network\n"
+                 " 2. Send message\n"
+                 " 3. Change routing policy\n"
+                 " 4. Advance one step\n"
+                 " 5. Run simulation to completion\n"
+                 " 6. Fail station\n"
+                 " 7. Restore station\n"
+                 " 8. Fail connection\n"
+                 " 9. Restore connection\n"
+                 "10. View message statuses\n"
+                 "11. View event log\n"
+                 "12. Reset simulation\n"
+                 " 0. Exit\n";
 }
 
-const char* priorityName(Priority p) {
+std::string statusName(MessageStatus s) {
+    if (s == MessageStatus::Queued) return "Queued";
+    if (s == MessageStatus::InTransit) return "InTransit";
+    if (s == MessageStatus::Delivered) return "Delivered";
+    return "Undeliverable";
+}
+
+std::string priorityName(Priority p) {
     return p == Priority::Emergency ? "Emergency" : "Normal";
 }
 
@@ -34,35 +47,9 @@ std::string routeText(const std::vector<char>& route) {
     return s;
 }
 
-// Reads a line; returns false on end of input.
-bool readLine(const std::string& prompt, std::string& out) {
+void readLine(const std::string& prompt, std::string& out) {
     std::cout << prompt;
-    if (!std::getline(std::cin, out)) return false;
-    return true;
-}
-
-// Parses a single station letter A-F (doesn't need to be capital letter).
-bool parseStation(const std::string& text, char& out) {
-    std::string t;
-    for (char c : text) {
-        if (!std::isspace(static_cast<unsigned char>(c))) t += c;
-    }
-    if (t.size() != 1) return false;
-    out = static_cast<char>(std::toupper(static_cast<unsigned char>(t[0])));
-    return true;
-}
-
-// Parses "A B", "A-B" or "AB" into two station letters.
-bool parseLink(const std::string& text, char& a, char& b) {
-    std::string letters;
-    for (char c : text) {
-        if (std::isspace(static_cast<unsigned char>(c)) || c == '-' || c == ',') continue;
-        letters += static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
-    }
-    if (letters.size() != 2) return false;
-    a = letters[0];
-    b = letters[1];
-    return true;
+    std::getline(std::cin, out);
 }
 
 void showNetwork(const SimulationEngine& sim) {
@@ -94,10 +81,10 @@ void showMessages(const SimulationEngine& sim) {
     }
     for (const Message& m : msgs) {
         std::cout << "  #" << m.getId() << "  " << priorityName(m.getPriority())
-                  << "  from " << m.getSource() << " to " << m.getDestination()
-                  << "  at " << m.getCurrentStation()
-                  << "  status " << statusName(m.getStatus())
-                  << "  route " << routeText(m.getRoute()) << "\n";
+                  << "|  from " << m.getSource() << " to " << m.getDestination()
+                  << "|  at " << m.getCurrentStation()
+                  << "|  status " << statusName(m.getStatus())
+                  << "|  route " << routeText(m.getRoute()) << "\n";
     }
 }
 
@@ -109,128 +96,87 @@ void showLog(const SimulationEngine& sim) {
     }
     for (const Event& e : ev) {
         std::cout << "  [step " << e.step << "] " << e.type;
-        if (e.messageId.has_value()) std::cout << "  msg#" << *e.messageId;
+        if (e.messageId != -1) std::cout << "  msg#" << e.messageId;
         if (!e.stationIds.empty()) std::cout << "  " << routeText(e.stationIds);
         std::cout << "\n";
     }
 }
 
-void menu() {
-    std::cout << "\n===== Communication Network Simulation =====\n"
-                 " 1. View network\n"
-                 " 2. Send message\n"
-                 " 3. Change routing policy\n"
-                 " 4. Advance one step\n"
-                 " 5. Run simulation to completion\n"
-                 " 6. Fail station\n"
-                 " 7. Restore station\n"
-                 " 8. Fail connection\n"
-                 " 9. Restore connection\n"
-                 "10. View message statuses\n"
-                 "11. View event log\n"
-                 "12. Reset simulation\n"
-                 " 0. Exit\n";
-}
-
 void sendMessage(SimulationEngine& sim) {
     std::string line;
-    char src;
-    if (!readLine("Source station (A,B,C,E,F): ", line)) return;
-    if (!parseStation(line, src)) { std::cout << "Invalid station.\n"; return; }
+    readLine("Source station (A,B,C,E,F): ", line);
+    char src = line[0];
     if (!sim.getNetwork().hasNode(src)) { std::cout << "Unknown station '" << src << "'.\n"; return; }
     if (src == 'D') { std::cout << "D is the destination; choose another source.\n"; return; }
-    if (!sim.getNetwork().isNodeActive(src)) { std::cout << "Station " << src << " is failed; messages can only be sent from active stations.\n"; return; }
-    if (!readLine("Priority (N = Normal, E = Emergency): ", line)) return;
-    Priority p;
-    if (line == "N" || line == "n") p = Priority::Normal;
-    else if (line == "E" || line == "e") p = Priority::Emergency;
-    else { std::cout << "Invalid priority.\n"; return; }
+    if (!sim.getNetwork().isNodeActive(src)) { std::cout << "Station " << src << " is failed.\n"; return; }
+    readLine("Priority (N = Normal, E = Emergency): ", line);
+    Priority p = (line == "E") ? Priority::Emergency : Priority::Normal;
     int id = sim.addMessage(src, p);
-    if (id < 0) std::cout << "Message rejected.\n";
-    else std::cout << "Message #" << id << " queued.\n";
+    std::cout << "Message #" << id << " queued.\n";
 }
 
 void changePolicy(SimulationEngine& sim) {
     std::string line;
-    if (!readLine("Policy (1 = FewestLinks, 2 = PreferredRoute): ", line)) return;
+    readLine("Policy (1 = FewestLinks, 2 = PreferredRoute): ", line);
     if (line == "1") {
         sim.setPolicy(std::make_unique<FewestLinks>());
         std::cout << "Policy set to FewestLinks.\n";
-    } else if (line == "2") {
+    } else {
         sim.setPolicy(std::make_unique<PreferredRoute>());
         std::cout << "Policy set to PreferredRoute.\n";
-    } else {
-        std::cout << "Invalid policy choice.\n";
     }
 }
 
 void changeStation(SimulationEngine& sim, bool active) {
     std::string line;
-    char id;
-    if (!readLine("Station: ", line)) return;
-    if (!parseStation(line, id)) { std::cout << "Invalid station.\n"; return; }
+    readLine("Station: ", line);
+    char id = line[0];
     if (!sim.getNetwork().hasNode(id)) { std::cout << "Unknown station '" << id << "'.\n"; return; }
-    if (sim.getNetwork().isNodeActive(id) == active) {
-        std::cout << "Station " << id << " is already " << (active ? "working" : "failed") << ".\n";
-        return;
-    }
     sim.setNodeActive(id, active);
     std::cout << "Station " << id << (active ? " restored.\n" : " failed.\n");
 }
 
 void changeLink(SimulationEngine& sim, bool active) {
     std::string line;
-    char a, b;
-    if (!readLine("Connection (e.g. A-B): ", line)) return;
-    if (!parseLink(line, a, b)) { std::cout << "Invalid connection format.\n"; return; }
-    if (a == b) { std::cout << "A connection needs two different stations.\n"; return; }
-    if (!sim.getNetwork().hasNode(a) || !sim.getNetwork().hasNode(b)) {
-        std::cout << "Unknown station in connection.\n"; return;
-    }
+    char a = 0, b = 0;
+    readLine("Connection (e.g. A B): ", line);
+    std::istringstream iss(line);
+    iss >> a >> b;
     if (!sim.getNetwork().hasLink(a, b)) {
-        std::cout << "No such connection " << a << "-" << b << ".\n"; return;
-    }
-    if (sim.getNetwork().isLinkActive(a, b) == active) {
-        std::cout << "Connection " << a << "-" << b << " is already "
-                  << (active ? "working" : "failed") << ".\n";
+        std::cout << "No such connection.\n";
         return;
     }
     sim.setLinkActive(a, b, active);
     std::cout << "Connection " << a << "-" << b << (active ? " restored.\n" : " failed.\n");
 }
 
-}  // namespace
+}  // end of namespace
 
 int main() {
     SimulationEngine sim;
     std::string line;
     while (true) {
         menu();
-        if (!readLine("Choice: ", line)) break;
-        std::string choice;
-        {
-            std::istringstream iss(line);
-            iss >> choice;
-        }
-        if (choice == "1") showNetwork(sim);
-        else if (choice == "2") sendMessage(sim);
-        else if (choice == "3") changePolicy(sim);
-        else if (choice == "4") {
+        readLine("Choice: ", line);
+        if (line == "1") showNetwork(sim);
+        else if (line == "2") sendMessage(sim);
+        else if (line == "3") changePolicy(sim);
+        else if (line == "4") {
             if (!sim.hasPendingWork()) std::cout << "Nothing to do: no queued or travelling message.\n";
             else { sim.step(); showMessages(sim); }
         }
-        else if (choice == "5") {
+        else if (line == "5") {
             if (!sim.hasPendingWork()) std::cout << "Nothing to do: no queued or travelling message.\n";
             else { sim.run(); showMessages(sim); }
         }
-        else if (choice == "6") changeStation(sim, false);
-        else if (choice == "7") changeStation(sim, true);
-        else if (choice == "8") changeLink(sim, false);
-        else if (choice == "9") changeLink(sim, true);
-        else if (choice == "10") showMessages(sim);
-        else if (choice == "11") showLog(sim);
-        else if (choice == "12") { sim.reset(); std::cout << "Simulation reset.\n"; }
-        else if (choice == "0") break;
+        else if (line == "6") changeStation(sim, false);
+        else if (line == "7") changeStation(sim, true);
+        else if (line == "8") changeLink(sim, false);
+        else if (line == "9") changeLink(sim, true);
+        else if (line == "10") showMessages(sim);
+        else if (line == "11") showLog(sim);
+        else if (line == "12") { sim.reset(); std::cout << "Simulation reset.\n"; }
+        else if (line == "0") break;
         else std::cout << "Invalid choice. Enter a number from the menu.\n";
     }
     std::cout << "Exiting...\n";

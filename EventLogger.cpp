@@ -1,19 +1,9 @@
 #include "EventLogger.h"
 
-#include <utility>
-
-EventLogger::EventLogger() {
-}
-
 void EventLogger::addEvent(std::string type, int step,
-                           std::optional<int> messageId,
+                           int messageId,
                            std::vector<char> stationIds) {
-    Event e;
-    e.type = std::move(type);
-    e.step = step;
-    e.messageId = messageId;
-    e.stationIds = std::move(stationIds);
-    events.push_back(std::move(e));
+    events.push_back({type, step, messageId, stationIds});
 }
 
 const std::vector<Event>& EventLogger::getEvents() const {

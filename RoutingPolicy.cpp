@@ -11,10 +11,6 @@ const std::string& RoutingPolicy::getName() const {
 
 bool RoutingPolicy::isRouteUsable(const Network& network,
                                   const std::vector<char>& route) const {
-    // Non-empty, ends at the destination D, and every station and
-    // connection on it is working.
-    if (route.empty() || route.back() != 'D') {
-        return false;
-    }
+    // every station and connection on the route must be working
     return network.isRouteValid(route);
 }

@@ -4,21 +4,14 @@
 #include <algorithm>
 #include <utility>
 
-namespace {
-const int MAX_RUN_STEPS = 10000;  // safety guard for run()
-}
-
 SimulationEngine::SimulationEngine() {
     stepCount = 0;
     nextMessageId = 1;
+    activeMessageIndex = -1;
     selectedPolicy = std::make_unique<FewestLinks>();
 }
 
 int SimulationEngine::addMessage(char source, Priority priority) {
-    // D is the destination, so only A, B, C, E, F may originate messages.
-    if (source == 'D' || !network.hasNode(source) || !network.isNodeActive(source)) {
-        return -1;
-    }
     int id = nextMessageId++;
     messages.push_back(Message(id, source, priority));
     logger.addEvent(priority == Priority::Emergency ? "MessageSubmitted(Emergency)"
@@ -28,59 +21,48 @@ int SimulationEngine::addMessage(char source, Priority priority) {
 }
 
 void SimulationEngine::setPolicy(std::unique_ptr<RoutingPolicy> policy) {
-    if (!policy) {
-        return;
-    }
     selectedPolicy = std::move(policy);
     logger.addEvent("PolicyChanged(" + selectedPolicy->getName() + ")",
-                    stepCount, std::nullopt, {});
+                    stepCount, -1, {});
 }
 
 void SimulationEngine::setNodeActive(char id, bool active) {
-    if (!network.hasNode(id) || network.isNodeActive(id) == active) {
-        return;
-    }
     network.setNodeActive(id, active);
     logger.addEvent(active ? "StationRestored" : "StationFailed",
-                    stepCount, std::nullopt, {id});
+                    stepCount, -1, {id});
 
-    // A message currently travelling that is sitting at a failed station
-    // can no longer continue.
-    if (!active && activeMessageIndex.has_value()) {
-        Message& m = messages[*activeMessageIndex];
+    // A travelling message sitting at a failed station can't continue
+    if (!active && activeMessageIndex != -1) {
+        Message& m = messages[activeMessageIndex];
         if (m.getCurrentStation() == id) {
             m.setStatus(MessageStatus::Undeliverable);
             logger.addEvent("MessageUndeliverable", stepCount, m.getId(), {id});
-            activeMessageIndex.reset();
+            activeMessageIndex = -1;
         }
     }
 }
 
 void SimulationEngine::setLinkActive(char a, char b, bool active) {
-    if (!network.hasLink(a, b) || network.isLinkActive(a, b) == active) {
-        return;
-    }
     network.setLinkActive(a, b, active);
     logger.addEvent(active ? "LinkRestored" : "LinkFailed",
-                    stepCount, std::nullopt, {a, b});
+                    stepCount, -1, {a, b});
 }
 
-std::optional<std::size_t> SimulationEngine::selectNextMessage() {
-    // Messages are stored in arrival order, so the first match in each
-    // priority class is the oldest (FIFO). Emergency goes first.
+int SimulationEngine::selectNextMessage() {
+    // Emergency first, then Normal; oldest first within each
     for (std::size_t i = 0; i < messages.size(); ++i) {
         if (messages[i].getStatus() == MessageStatus::Queued &&
             messages[i].getPriority() == Priority::Emergency) {
-            return i;
+            return static_cast<int>(i);
         }
     }
     for (std::size_t i = 0; i < messages.size(); ++i) {
         if (messages[i].getStatus() == MessageStatus::Queued &&
             messages[i].getPriority() == Priority::Normal) {
-            return i;
+            return static_cast<int>(i);
         }
     }
-    return std::nullopt;
+    return -1;
 }
 
 bool SimulationEngine::prepareRouteFromSource(Message& message) {
@@ -99,35 +81,23 @@ bool SimulationEngine::prepareRouteFromSource(Message& message) {
 }
 
 void SimulationEngine::step() {
-    // Only one message travels at a time; a travelling message is never
-    // interrupted by a newly arrived one.
-    if (!activeMessageIndex.has_value()) {
-        std::optional<std::size_t> next = selectNextMessage();
-        if (!next.has_value()) {
-            return;  // nothing to do, no step consumed
-        }
+    // Only one message travels at a time
+    if (activeMessageIndex == -1) {
+        int next = selectNextMessage();
         ++stepCount;
-        Message& m = messages[*next];
+        Message& m = messages[next];
         if (!prepareRouteFromSource(m)) {
             return;  // undeliverable at the source
         }
-        activeMessageIndex = *next;
+        activeMessageIndex = next;
     } else {
         ++stepCount;
     }
 
-    Message& m = messages[*activeMessageIndex];
+    Message& m = messages[activeMessageIndex];
     char current = m.getCurrentStation();
 
-    // The station holding the message has failed.
-    if (!network.isNodeActive(current)) {
-        m.setStatus(MessageStatus::Undeliverable);
-        logger.addEvent("MessageUndeliverable", stepCount, m.getId(), {current});
-        activeMessageIndex.reset();
-        return;
-    }
-
-    // Check the rest of the route; reroute from the current station if broken.
+    // check the rest of the route and reroute from the current station if broken
     const std::vector<char>& route = m.getRoute();
     auto pos = std::find(route.begin(), route.end(), current);
     std::vector<char> remaining(pos, route.end());
@@ -136,14 +106,14 @@ void SimulationEngine::step() {
         if (alt.empty()) {
             m.setStatus(MessageStatus::Undeliverable);
             logger.addEvent("MessageUndeliverable", stepCount, m.getId(), {current});
-            activeMessageIndex.reset();
+            activeMessageIndex = -1;
             return;
         }
         m.setRoute(alt);
         logger.addEvent("MessageRerouted", stepCount, m.getId(), alt);
     }
 
-    // Move exactly one link.
+    // Move exactly one step
     char from = m.getCurrentStation();
     m.advanceOneHop();
     char to = m.getCurrentStation();
@@ -151,26 +121,18 @@ void SimulationEngine::step() {
 
     if (m.getStatus() == MessageStatus::Delivered) {
         logger.addEvent("MessageDelivered", stepCount, m.getId(), {to});
-        activeMessageIndex.reset();
+        activeMessageIndex = -1;
     }
 }
 
 void SimulationEngine::run() {
-    int guard = 0;
-    while (hasPendingWork() && guard < MAX_RUN_STEPS) {
+    while (hasPendingWork()) {
         step();
-        ++guard;
     }
 }
 
 void SimulationEngine::reset() {
-    network = Network();
-    messages.clear();
-    activeMessageIndex.reset();
-    selectedPolicy = std::make_unique<FewestLinks>();
-    logger.clear();
-    stepCount = 0;
-    nextMessageId = 1;
+    *this = SimulationEngine();
 }
 
 const Network& SimulationEngine::getNetwork() const {
@@ -194,7 +156,7 @@ int SimulationEngine::getStepCount() const {
 }
 
 bool SimulationEngine::hasPendingWork() const {
-    if (activeMessageIndex.has_value()) {
+    if (activeMessageIndex != -1) {
         return true;
     }
     for (const Message& m : messages) {
