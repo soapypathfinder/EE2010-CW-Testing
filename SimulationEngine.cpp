@@ -12,6 +12,10 @@ SimulationEngine::SimulationEngine() {
 }
 
 int SimulationEngine::addMessage(char source, Priority priority) {
+    if (source == 'D' || !network.isNodeActive(source) ||
+        (priority != Priority::Normal && priority != Priority::Emergency)) {
+        return -1;
+    }
     int id = nextMessageId++;
     messages.push_back(Message(id, source, priority));
     logger.addEvent(priority == Priority::Emergency ? "MessageSubmitted(Emergency)"
@@ -21,12 +25,18 @@ int SimulationEngine::addMessage(char source, Priority priority) {
 }
 
 void SimulationEngine::setPolicy(std::unique_ptr<RoutingPolicy> policy) {
+    if (!policy) {
+        return;
+    }
     selectedPolicy = std::move(policy);
     logger.addEvent("PolicyChanged(" + selectedPolicy->getName() + ")",
                     stepCount, -1, {});
 }
 
 void SimulationEngine::setNodeActive(char id, bool active) {
+    if (!network.hasNode(id) || network.isNodeActive(id) == active) {
+        return;
+    }
     network.setNodeActive(id, active);
     logger.addEvent(active ? "StationRestored" : "StationFailed",
                     stepCount, -1, {id});
@@ -43,6 +53,9 @@ void SimulationEngine::setNodeActive(char id, bool active) {
 }
 
 void SimulationEngine::setLinkActive(char a, char b, bool active) {
+    if (!network.hasLink(a, b) || network.isLinkActive(a, b) == active) {
+        return;
+    }
     network.setLinkActive(a, b, active);
     logger.addEvent(active ? "LinkRestored" : "LinkFailed",
                     stepCount, -1, {a, b});
@@ -84,6 +97,9 @@ void SimulationEngine::step() {
     // Only one message travels at a time
     if (activeMessageIndex == -1) {
         int next = selectNextMessage();
+        if (next == -1) {
+            return;
+        }
         ++stepCount;
         Message& m = messages[next];
         if (!prepareRouteFromSource(m)) {
