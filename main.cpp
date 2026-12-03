@@ -220,6 +220,7 @@ int main() {
 #else
 #include <iostream>
 #include <assert.h>
+#include <stdexcept>
 #include <memory>
 #include <string>
 #include <type_traits>
@@ -357,6 +358,55 @@ int main() {
         && message.getStatus() == MessageStatus::Delivered;
     cout << "-->" << messageDelivered << endl;
     assert (messageDelivered);
+
+    cout << "U04d - Is an unknown source rejected?" << endl;
+    bool invalidSourceCaught = false;
+    try {
+        Message invalidMessage(1, 'Z', Priority::Normal);
+    }
+    catch (invalid_argument const& ex) {
+        cerr << ex.what() << endl;
+        invalidSourceCaught = true;
+    }
+    cout << "-->" << invalidSourceCaught << endl;
+    assert (invalidSourceCaught);
+
+    cout << "U04e - Is an invalid message ID rejected?" << endl;
+    bool invalidIdCaught = false;
+    try {
+        Message invalidMessage(0, 'A', Priority::Normal);
+    }
+    catch (invalid_argument const& ex) {
+        cerr << ex.what() << endl;
+        invalidIdCaught = true;
+    }
+    cout << "-->" << invalidIdCaught << endl;
+    assert (invalidIdCaught);
+
+    cout << "U04f - Is D rejected as a source?" << endl;
+    bool invalidDestinationCaught = false;
+    try {
+        Message invalidMessage(1, 'D', Priority::Normal);
+    }
+    catch (invalid_argument const& ex) {
+        cerr << ex.what() << endl;
+        invalidDestinationCaught = true;
+    }
+    cout << "-->" << invalidDestinationCaught << endl;
+    assert (invalidDestinationCaught);
+
+    cout << "U04g - Is an invalid priority rejected?" << endl;
+    bool invalidPriorityCaught = false;
+    try {
+        Message invalidMessage(1, 'A', static_cast<Priority>(2));
+    }
+    catch (invalid_argument const& ex) {
+        cerr << ex.what() << endl;
+        invalidPriorityCaught = true;
+    }
+    cout << "-->" << invalidPriorityCaught << endl;
+    assert (invalidPriorityCaught);
+
 
     cout << "U05a - Is RoutingPolicy abstract?";
     bool policyIsAbstract = is_abstract<RoutingPolicy>::value;
@@ -538,6 +588,7 @@ int main() {
 }
 
 #endif
+
 
 
 
