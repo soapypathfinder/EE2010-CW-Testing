@@ -7,7 +7,7 @@ CommunicationLink::CommunicationLink(char a, char b) {
 }
 
 bool CommunicationLink::connects(char a, char b) const {
-    // Links are bidirectional.
+    // links are bidirectional
     return (endpointA == a && endpointB == b) ||
            (endpointA == b && endpointB == a);
 }

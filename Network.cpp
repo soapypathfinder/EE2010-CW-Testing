@@ -12,7 +12,7 @@ void Network::initialise() {
         addNode(id);
     }
 
-    // Exactly seven bidirectional links.
+    // exactly seven bidirectional links
     addLink('A', 'B');
     addLink('A', 'E');
     addLink('B', 'C');

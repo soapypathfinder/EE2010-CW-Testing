@@ -6,6 +6,9 @@
 #include <map>
 #include <vector>
 
+/* holds all stations, links and routes
+   but doesn't send messages as that is handled by SimulationEngine
+ */
 class Network {
 private:
     std::vector<NetworkNode> nodes;
@@ -23,7 +26,7 @@ public:
     bool isLinkActive(char a, char b) const;
     std::vector<std::vector<char>> getRoutes(char from) const;
     bool isRouteValid(const std::vector<char>& route) const;
-    // Additive helpers (existence checks and read-only access for display)
+    // extra helpers (validation and read-only access for display)
     bool hasNode(char id) const;
     bool hasLink(char a, char b) const;
     const std::vector<NetworkNode>& getNodes() const;

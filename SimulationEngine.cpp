@@ -17,10 +17,11 @@ int SimulationEngine::addMessage(char source, Priority priority) {
         return -1;
     }
     int id = nextMessageId++;
+    // FIFO per priority order added and searched by selectNextMessage()
     messages.push_back(Message(id, source, priority));
     logger.addEvent(priority == Priority::Emergency ? "MessageSubmitted(Emergency)"
-                                                    : "MessageSubmitted(Normal)",
-                    stepCount, id, {source});
+    : "MessageSubmitted(Normal)",
+    stepCount, id, {source});
     return id;
 }
 
@@ -41,7 +42,7 @@ void SimulationEngine::setNodeActive(char id, bool active) {
     logger.addEvent(active ? "StationRestored" : "StationFailed",
                     stepCount, -1, {id});
 
-    // A travelling message sitting at a failed station can't continue
+    // a travelling message sitting at a failed station can't continue
     if (!active && activeMessageIndex != -1) {
         Message& m = messages[activeMessageIndex];
         if (m.getCurrentStation() == id) {
@@ -62,7 +63,8 @@ void SimulationEngine::setLinkActive(char a, char b, bool active) {
 }
 
 int SimulationEngine::selectNextMessage() {
-    // Emergency first, then Normal; oldest first within each
+    // emergency first, then normal. oldest first within each
+    // O(n) complexity fine for short list
     for (std::size_t i = 0; i < messages.size(); ++i) {
         if (messages[i].getStatus() == MessageStatus::Queued &&
             messages[i].getPriority() == Priority::Emergency) {
@@ -75,10 +77,11 @@ int SimulationEngine::selectNextMessage() {
             return static_cast<int>(i);
         }
     }
-    return -1;
+    return -1; // empty queue
 }
 
 bool SimulationEngine::prepareRouteFromSource(Message& message) {
+    // returns empty vector if no usable route
     std::vector<char> route = selectedPolicy->chooseRoute(network, message.getSource());
     if (route.empty()) {
         message.setStatus(MessageStatus::Undeliverable);
@@ -94,16 +97,17 @@ bool SimulationEngine::prepareRouteFromSource(Message& message) {
 }
 
 void SimulationEngine::step() {
-    // Only one message travels at a time
+    // only one message travels at a time
     if (activeMessageIndex == -1) {
         int next = selectNextMessage();
         if (next == -1) {
-            return;
+            return; // nothing queued so no step used
         }
+        // counted as a step even if message is undeliverable
         ++stepCount;
         Message& m = messages[next];
         if (!prepareRouteFromSource(m)) {
-            return;  // undeliverable at the source
+            return;  // undeliverable at the source so no step counted
         }
         activeMessageIndex = next;
     } else {
@@ -113,7 +117,7 @@ void SimulationEngine::step() {
     Message& m = messages[activeMessageIndex];
     char current = m.getCurrentStation();
 
-    // check the rest of the route and reroute from the current station if broken
+    // check the rest of the route and reroutes from the current station if broken
     const std::vector<char>& route = m.getRoute();
     auto pos = std::find(route.begin(), route.end(), current);
     std::vector<char> remaining(pos, route.end());
@@ -129,7 +133,7 @@ void SimulationEngine::step() {
         logger.addEvent("MessageRerouted", stepCount, m.getId(), alt);
     }
 
-    // Move exactly one step
+    // move exactly one step
     char from = m.getCurrentStation();
     m.advanceOneHop();
     char to = m.getCurrentStation();

@@ -44,6 +44,7 @@ void Message::setStatus(MessageStatus newStatus) {
     status = newStatus;
 }
 
+// reaching node D sets message to delivered
 void Message::advanceOneHop() {
     if (routeIndex + 1 >= route.size()) {
         return;

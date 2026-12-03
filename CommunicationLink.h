@@ -12,7 +12,7 @@ public:
     bool connects(char a, char b) const;
     bool isActive() const;
     void setActive(bool active);
-    // Read-only accessors (used for display).
+    // getters (used for display)
     char getEndpointA() const;
     char getEndpointB() const;
 };

@@ -1,4 +1,4 @@
-#if 0
+#if 1
 #include "SimulationEngine.h"
 #include "FewestLinks.h"
 #include "PreferredRoute.h"
