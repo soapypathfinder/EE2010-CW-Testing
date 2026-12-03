@@ -1,6 +1,20 @@
 #include "Message.h"
+#include <stdexcept>
 
 Message::Message(int newId, char from, Priority newPriority) {
+    if (newId <= 0) {
+        throw std::invalid_argument("Invalid message ID");
+    }
+
+    if (from < 'A' || from > 'F' || from == 'D') {
+        throw std::invalid_argument("Invalid source station");
+    }
+
+    if (newPriority != Priority::Normal &&
+        newPriority != Priority::Emergency) {
+        throw std::invalid_argument("Invalid priority");
+        }
+
     id = newId;
     source = from;
     destination = 'D';
